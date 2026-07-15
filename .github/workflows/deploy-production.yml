@@ -1,0 +1,68 @@
+name: Deploy Production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, Windows, ecom-production]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Back up and migrate Production database
+        shell: pwsh
+        env:
+          DB_SERVER: ${{ secrets.DB_SERVER }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_BACKUP_DIRECTORY: ${{ vars.DB_BACKUP_DIRECTORY }}
+        run: >-
+          ./scripts/database/Invoke-Migrations.ps1
+          -Server $env:DB_SERVER
+          -Database 'ECommerceDB_Prod'
+          -Username $env:DB_USERNAME
+          -Password $env:DB_PASSWORD
+          -BackupBeforeMigrate
+          -BackupDirectory $env:DB_BACKUP_DIRECTORY
+
+      - name: Publish Production artifacts
+        shell: pwsh
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ECPAY_MERCHANT_ID: ${{ vars.ECPAY_MERCHANT_ID }}
+        run: >-
+          ./scripts/deployment/Publish-Artifacts.ps1
+          -OutputDirectory '${{ runner.temp }}\ecommerce-release'
+          -ApiBaseUrl $env:API_BASE_URL
+          -GoogleClientId $env:GOOGLE_CLIENT_ID
+          -EcpayMerchantId $env:ECPAY_MERCHANT_ID
+          -EcpayEnvironment production
+
+      - name: Deploy Production release
+        shell: pwsh
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          FRONTEND_BASE_URL: ${{ vars.FRONTEND_BASE_URL }}
+          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+        run: >-
+          ./scripts/deployment/Deploy-IisRelease.ps1
+          -Environment Production
+          -ReleaseId '${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}'
+          -ArtifactDirectory '${{ runner.temp }}\ecommerce-release'
+          -DeployRoot $env:DEPLOY_ROOT
+          -ApiSiteName 'ECommerce-API-Prod'
+          -FrontendServiceName 'ECommerce-Frontend-Prod'
+          -ReadyUrl "$env:API_BASE_URL/health/ready"
+          -FrontendUrl $env:FRONTEND_BASE_URL

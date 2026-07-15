@@ -1,0 +1,67 @@
+name: Deploy Test
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [develop]
+    types: [completed]
+
+concurrency:
+  group: deploy-test
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, Windows, ecom-test]
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Apply Test database migrations
+        shell: pwsh
+        env:
+          DB_SERVER: ${{ secrets.DB_SERVER }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: >-
+          ./scripts/database/Invoke-Migrations.ps1
+          -Server $env:DB_SERVER
+          -Database 'ECommerceDB_Test'
+          -Username $env:DB_USERNAME
+          -Password $env:DB_PASSWORD
+          -SeedFile '${{ github.workspace }}\Database\Seeds\TestSeed.sql'
+
+      - name: Publish Test artifacts
+        shell: pwsh
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ECPAY_MERCHANT_ID: ${{ vars.ECPAY_MERCHANT_ID }}
+          ECPAY_ENVIRONMENT: ${{ vars.ECPAY_ENVIRONMENT }}
+        run: >-
+          ./scripts/deployment/Publish-Artifacts.ps1
+          -OutputDirectory '${{ runner.temp }}\ecommerce-release'
+          -ApiBaseUrl $env:API_BASE_URL
+          -GoogleClientId $env:GOOGLE_CLIENT_ID
+          -EcpayMerchantId $env:ECPAY_MERCHANT_ID
+          -EcpayEnvironment $env:ECPAY_ENVIRONMENT
+
+      - name: Deploy Test release
+        shell: pwsh
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          FRONTEND_BASE_URL: ${{ vars.FRONTEND_BASE_URL }}
+          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+        run: >-
+          ./scripts/deployment/Deploy-IisRelease.ps1
+          -Environment Test
+          -ReleaseId '${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}'
+          -ArtifactDirectory '${{ runner.temp }}\ecommerce-release'
+          -DeployRoot $env:DEPLOY_ROOT
+          -ApiSiteName 'ECommerce-API-Test'
+          -FrontendServiceName 'ECommerce-Frontend-Test'
+          -ReadyUrl "$env:API_BASE_URL/health/ready"
+          -FrontendUrl $env:FRONTEND_BASE_URL

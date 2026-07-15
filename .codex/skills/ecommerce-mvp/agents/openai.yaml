@@ -1,0 +1,4 @@
+interface:
+  display_name: "ECommerce MVP"
+  short_description: "Project workflows for the purchasing-agent MVP"
+  default_prompt: "Use $ecommerce-mvp to work on the purchasing-agent e-commerce project."

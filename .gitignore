@@ -1,0 +1,52 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.user
+*.suo
+*.log
+
+# .NET build output
+**/bin/
+**/obj/
+**/TestResults/
+
+# Node / Next.js build output
+**/node_modules/
+**/.next/
+**/out/
+**/coverage/
+**/*.tsbuildinfo
+**/next-env.d.ts
+
+# Environment-specific configuration and secrets
+.env*
+!.env.example
+!**/.env.example
+**/appsettings.Development.json
+**/appsettings.Staging.json
+**/appsettings.Production.json
+**/appsettings.Local.json
+**/*.secrets.json
+**/client_secret*.json
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+
+# Runtime uploads and private business data
+Backend/ECommerce.API/wwwroot/uploads/
+Backend/ECommerce.API/App_Data/
+**/payment-proofs/
+代購檔案/
+*.xlsx
+*.xls
+
+# Large local-only design artifacts
+suiyou_home_canvas_mock.html
+
+# Local deployment artifacts
+artifacts/
+releases/
+.worktrees/
