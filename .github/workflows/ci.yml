@@ -35,6 +35,10 @@ jobs:
       - name: Build backend
         run: dotnet build Backend/ECommerce.sln -c Release --no-restore
 
+      - name: Restore backend contracts
+        working-directory: Backend/ECommerce.API.Tests
+        run: dotnet restore
+
       - name: Test backend contracts
         working-directory: Backend/ECommerce.API.Tests
         run: dotnet run -c Release --no-restore
