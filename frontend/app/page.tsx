@@ -166,11 +166,12 @@ export default function HomePage() {
     const { categoryID, tagID } = readStorefrontFilterParams(window.location.search);
     if (categoryID === null && tagID === null) return;
 
-    setActiveCategoryID(categoryID);
-    setActiveTagID(tagID);
-    setMobileProductPage(1);
-
-    const frame = window.requestAnimationFrame(scrollToProducts);
+    const frame = window.requestAnimationFrame(() => {
+      setActiveCategoryID(categoryID);
+      setActiveTagID(tagID);
+      setMobileProductPage(1);
+      scrollToProducts();
+    });
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
