@@ -14,18 +14,17 @@ jobs:
   deploy:
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: [self-hosted, Windows, ecom-test]
-    environment: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Apply Test database migrations
         shell: pwsh
         env:
-          DB_SERVER: ${{ secrets.DB_SERVER }}
-          DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_SERVER: ${{ secrets.TEST_DB_SERVER }}
+          DB_USERNAME: ${{ secrets.TEST_DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
         run: >-
           ./scripts/database/Invoke-Migrations.ps1
           -Server $env:DB_SERVER
@@ -37,10 +36,10 @@ jobs:
       - name: Publish Test artifacts
         shell: pwsh
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-          ECPAY_MERCHANT_ID: ${{ vars.ECPAY_MERCHANT_ID }}
-          ECPAY_ENVIRONMENT: ${{ vars.ECPAY_ENVIRONMENT }}
+          API_BASE_URL: ${{ vars.TEST_API_BASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.TEST_GOOGLE_CLIENT_ID }}
+          ECPAY_MERCHANT_ID: ${{ vars.TEST_ECPAY_MERCHANT_ID }}
+          ECPAY_ENVIRONMENT: ${{ vars.TEST_ECPAY_ENVIRONMENT }}
         run: >-
           ./scripts/deployment/Publish-Artifacts.ps1
           -OutputDirectory '${{ runner.temp }}\ecommerce-release'
@@ -52,9 +51,9 @@ jobs:
       - name: Deploy Test release
         shell: pwsh
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
-          FRONTEND_BASE_URL: ${{ vars.FRONTEND_BASE_URL }}
-          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+          API_BASE_URL: ${{ vars.TEST_API_BASE_URL }}
+          FRONTEND_BASE_URL: ${{ vars.TEST_FRONTEND_BASE_URL }}
+          DEPLOY_ROOT: ${{ vars.TEST_DEPLOY_ROOT }}
         run: >-
           ./scripts/deployment/Deploy-IisRelease.ps1
           -Environment Test
