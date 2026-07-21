@@ -15,7 +15,7 @@ $frontendOutput = Join-Path $OutputDirectory 'frontend'
 if (Test-Path $OutputDirectory) { Remove-Item -Recurse -Force $OutputDirectory }
 New-Item -ItemType Directory -Force -Path $apiOutput, $frontendOutput | Out-Null
 
-dotnet publish (Join-Path $repoRoot 'Backend\ECommerce.API\ECommerce.API.csproj') -c Release -o $apiOutput --no-restore
+dotnet publish (Join-Path $repoRoot 'Backend\ECommerce.API\ECommerce.API.csproj') -c Release -o $apiOutput
 if ($LASTEXITCODE -ne 0) { throw 'Backend publish failed.' }
 
 Push-Location (Join-Path $repoRoot 'frontend')
