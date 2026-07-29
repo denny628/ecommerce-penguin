@@ -39,7 +39,15 @@ Copy-Item -Recurse -Force $artifactApi $releaseRoot
 Copy-Item -Recurse -Force $artifactFrontend $releaseRoot
 
 function Set-ReleaseJunction([string]$Path, [string]$Target) {
-    if (Test-Path $Path) { Remove-Item -Force $Path }
+    $existingPath = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existingPath) {
+        if (-not $existingPath.PSIsContainer) {
+            throw "Release junction path is not a directory: $Path"
+        }
+
+        [System.IO.Directory]::Delete($Path, $false)
+    }
+
     New-Item -ItemType Junction -Path $Path -Target $Target | Out-Null
 }
 

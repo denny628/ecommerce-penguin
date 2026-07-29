@@ -1085,6 +1085,12 @@ else
     {
         failures.Add("A failed first IIS deployment must remain stopped when no previous release exists.");
     }
+
+    if (!iisDeploySource.Contains("[System.IO.Directory]::Delete($Path, $false)") ||
+        iisDeploySource.Contains("Remove-Item -Force $Path"))
+    {
+        failures.Add("IIS deployment must replace junctions without PowerShell 5.1 Remove-Item.");
+    }
 }
 
 foreach (var workflowFile in new[] { testDeployWorkflowFile, productionDeployWorkflowFile })
