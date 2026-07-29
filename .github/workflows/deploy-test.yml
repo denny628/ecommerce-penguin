@@ -49,7 +49,7 @@ jobs:
           -EcpayEnvironment $env:ECPAY_ENVIRONMENT
 
       - name: Deploy Test release
-        shell: pwsh
+        shell: powershell
         env:
           API_BASE_URL: ${{ vars.TEST_API_BASE_URL }}
           FRONTEND_BASE_URL: ${{ vars.TEST_FRONTEND_BASE_URL }}
