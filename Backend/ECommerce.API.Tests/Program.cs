@@ -1091,6 +1091,13 @@ else
     {
         failures.Add("IIS deployment must replace junctions without PowerShell 5.1 Remove-Item.");
     }
+
+    if (!iisDeploySource.Contains(
+            "$apiAppPoolName = (Get-Item \"IIS:\\Sites\\$ApiSiteName\").applicationPool") ||
+        iisDeploySource.Split("Start-WebAppPool -Name $apiAppPoolName").Length < 3)
+    {
+        failures.Add("IIS deployment must start the API App Pool after release switching and rollback.");
+    }
 }
 
 foreach (var workflowFile in new[] { testDeployWorkflowFile, productionDeployWorkflowFile })

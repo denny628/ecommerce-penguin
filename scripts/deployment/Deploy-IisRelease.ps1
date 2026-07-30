@@ -13,6 +13,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
 
+$apiAppPoolName = (Get-Item "IIS:\Sites\$ApiSiteName").applicationPool
+if ([string]::IsNullOrWhiteSpace($apiAppPoolName)) {
+    throw "IIS API Site does not have an Application Pool: $ApiSiteName"
+}
+
 $releaseRoot = Join-Path $DeployRoot "releases\$ReleaseId"
 $apiRelease = Join-Path $releaseRoot 'api'
 $frontendRelease = Join-Path $releaseRoot 'frontend'
@@ -67,10 +72,12 @@ function Test-Endpoint([uri]$Url) {
 
 try {
     Stop-WebSite -Name $ApiSiteName
+    Stop-WebAppPool -Name $apiAppPoolName -ErrorAction SilentlyContinue
     Stop-Service -Name $FrontendServiceName -ErrorAction Stop
     Set-ReleaseJunction $apiCurrent $apiRelease
     Set-ReleaseJunction $frontendCurrent $frontendRelease
     Set-ItemProperty "IIS:\Sites\$ApiSiteName" -Name physicalPath -Value $apiCurrent
+    Start-WebAppPool -Name $apiAppPoolName
     Start-WebSite -Name $ApiSiteName
     Start-Service -Name $FrontendServiceName
 
@@ -82,10 +89,12 @@ try {
     }
 } catch {
     Stop-WebSite -Name $ApiSiteName -ErrorAction SilentlyContinue
+    Stop-WebAppPool -Name $apiAppPoolName -ErrorAction SilentlyContinue
     Stop-Service -Name $FrontendServiceName -ErrorAction SilentlyContinue
     if ($previousApiTarget -and $previousFrontendTarget) {
         Set-ReleaseJunction $apiCurrent $previousApiTarget
         Set-ReleaseJunction $frontendCurrent $previousFrontendTarget
+        Start-WebAppPool -Name $apiAppPoolName
         Start-WebSite -Name $ApiSiteName -ErrorAction SilentlyContinue
         Start-Service -Name $FrontendServiceName -ErrorAction SilentlyContinue
     } else {
