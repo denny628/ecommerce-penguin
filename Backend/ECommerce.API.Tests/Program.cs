@@ -1092,11 +1092,18 @@ else
         failures.Add("IIS deployment must replace junctions without PowerShell 5.1 Remove-Item.");
     }
 
-    if (!iisDeploySource.Contains(
-            "$apiAppPoolName = (Get-Item \"IIS:\\Sites\\$ApiSiteName\").applicationPool") ||
-        iisDeploySource.Split("Start-WebAppPool -Name $apiAppPoolName").Length < 3)
+    if (!iisDeploySource.Contains("function Wait-WebAppPoolState") ||
+        !iisDeploySource.Contains("function Stop-WebAppPoolAndWait") ||
+        !iisDeploySource.Contains("function Start-WebAppPoolAndWait") ||
+        iisDeploySource.Split("Start-WebAppPoolAndWait -Name $apiAppPoolName").Length < 3)
     {
-        failures.Add("IIS deployment must start the API App Pool after release switching and rollback.");
+        failures.Add("IIS deployment must wait for stable API App Pool states during release switching and rollback.");
+    }
+
+    if (!iisDeploySource.Contains("$deploymentError = $_") ||
+        !iisDeploySource.Contains("throw $deploymentError"))
+    {
+        failures.Add("IIS deployment rollback must preserve the original deployment error.");
     }
 }
 

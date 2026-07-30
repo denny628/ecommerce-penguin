@@ -56,6 +56,96 @@ function Set-ReleaseJunction([string]$Path, [string]$Target) {
     New-Item -ItemType Junction -Path $Path -Target $Target | Out-Null
 }
 
+function Wait-WebAppPoolState {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Started', 'Stopped')]
+        [string]$ExpectedState,
+        [int]$TimeoutSeconds = 30
+    )
+
+    for ($attempt = 1; $attempt -le $TimeoutSeconds; $attempt++) {
+        $state = (Get-WebAppPoolState -Name $Name).Value
+        if ($state -eq $ExpectedState) {
+            return
+        }
+
+        Start-Sleep -Seconds 1
+    }
+
+    throw "IIS App Pool $Name did not reach $ExpectedState within $TimeoutSeconds seconds."
+}
+
+function Stop-WebAppPoolAndWait {
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        $state = (Get-WebAppPoolState -Name $Name).Value
+        if ($state -eq 'Stopped') {
+            return
+        }
+
+        if ($state -eq 'Stopping') {
+            Wait-WebAppPoolState -Name $Name -ExpectedState 'Stopped'
+            return
+        }
+
+        if ($state -eq 'Starting') {
+            Start-Sleep -Seconds 1
+            continue
+        }
+
+        try {
+            Stop-WebAppPool -Name $Name -ErrorAction Stop
+            Wait-WebAppPoolState -Name $Name -ExpectedState 'Stopped'
+            return
+        } catch {
+            if ($attempt -eq 5) {
+                throw
+            }
+
+            Start-Sleep -Seconds 2
+        }
+    }
+
+    throw "Unable to stop IIS App Pool: $Name"
+}
+
+function Start-WebAppPoolAndWait {
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        $state = (Get-WebAppPoolState -Name $Name).Value
+        if ($state -eq 'Started') {
+            return
+        }
+
+        if ($state -eq 'Starting') {
+            Wait-WebAppPoolState -Name $Name -ExpectedState 'Started'
+            return
+        }
+
+        if ($state -eq 'Stopping') {
+            Wait-WebAppPoolState -Name $Name -ExpectedState 'Stopped'
+        }
+
+        try {
+            Start-WebAppPool -Name $Name -ErrorAction Stop
+            Wait-WebAppPoolState -Name $Name -ExpectedState 'Started'
+            return
+        } catch {
+            if ($attempt -eq 5) {
+                throw
+            }
+
+            Start-Sleep -Seconds 2
+        }
+    }
+
+    throw "Unable to start IIS App Pool: $Name"
+}
+
 function Test-Endpoint([uri]$Url) {
     for ($attempt = 1; $attempt -le 12; $attempt++) {
         try {
@@ -72,12 +162,12 @@ function Test-Endpoint([uri]$Url) {
 
 try {
     Stop-WebSite -Name $ApiSiteName
-    Stop-WebAppPool -Name $apiAppPoolName -ErrorAction SilentlyContinue
+    Stop-WebAppPoolAndWait -Name $apiAppPoolName
     Stop-Service -Name $FrontendServiceName -ErrorAction Stop
     Set-ReleaseJunction $apiCurrent $apiRelease
     Set-ReleaseJunction $frontendCurrent $frontendRelease
     Set-ItemProperty "IIS:\Sites\$ApiSiteName" -Name physicalPath -Value $apiCurrent
-    Start-WebAppPool -Name $apiAppPoolName
+    Start-WebAppPoolAndWait -Name $apiAppPoolName
     Start-WebSite -Name $ApiSiteName
     Start-Service -Name $FrontendServiceName
 
@@ -88,17 +178,39 @@ try {
         throw "$Environment frontend health check failed: $FrontendUrl"
     }
 } catch {
-    Stop-WebSite -Name $ApiSiteName -ErrorAction SilentlyContinue
-    Stop-WebAppPool -Name $apiAppPoolName -ErrorAction SilentlyContinue
-    Stop-Service -Name $FrontendServiceName -ErrorAction SilentlyContinue
+    $deploymentError = $_
+
+    try {
+        Stop-WebSite -Name $ApiSiteName -ErrorAction Stop
+    } catch {
+        Write-Warning "Failed to stop IIS Site during rollback: $($_.Exception.Message)"
+    }
+
+    try {
+        Stop-WebAppPoolAndWait -Name $apiAppPoolName
+    } catch {
+        Write-Warning "Failed to stop IIS App Pool during rollback: $($_.Exception.Message)"
+    }
+
+    try {
+        Stop-Service -Name $FrontendServiceName -ErrorAction Stop
+    } catch {
+        Write-Warning "Failed to stop frontend service during rollback: $($_.Exception.Message)"
+    }
+
     if ($previousApiTarget -and $previousFrontendTarget) {
-        Set-ReleaseJunction $apiCurrent $previousApiTarget
-        Set-ReleaseJunction $frontendCurrent $previousFrontendTarget
-        Start-WebAppPool -Name $apiAppPoolName
-        Start-WebSite -Name $ApiSiteName -ErrorAction SilentlyContinue
-        Start-Service -Name $FrontendServiceName -ErrorAction SilentlyContinue
+        try {
+            Set-ReleaseJunction $apiCurrent $previousApiTarget
+            Set-ReleaseJunction $frontendCurrent $previousFrontendTarget
+            Start-WebAppPoolAndWait -Name $apiAppPoolName
+            Start-WebSite -Name $ApiSiteName
+            Start-Service -Name $FrontendServiceName
+        } catch {
+            Write-Warning "Failed to restore the previous release: $($_.Exception.Message)"
+        }
     } else {
         Write-Warning 'No complete previous release exists; services remain stopped.'
     }
-    throw
+
+    throw $deploymentError
 }
